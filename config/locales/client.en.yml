@@ -725,6 +725,14 @@ en:
       be_first_to_reply: "Be the first to reply!"
       replying_to: "Replying to %{username}"
       reply_placeholder: "Write a reply..."
+      signin_flow:
+        share_session_title: "Sign in to %{site_name}"
+        share_session_message: "To continue, %{site_name} needs permission to use your existing session inside this page. Click below to allow access."
+        signin_required_title: "Sign in to %{site_name}"
+        signin_required_message: "We didn't find an existing %{site_name} session. Open a new tab to sign in or sign up, then return here to continue."
+        open_signin_tab: "Open sign-in tab"
+        cancel: "Cancel"
+        sign_in_to_reply: "Sign in to reply"
 
     topic_count_all:
       one: "See %{count} new topic"
