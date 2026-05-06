@@ -2,6 +2,11 @@
 
 class EnsureAnonymousAndLoggedInUsersAutoGroups < ActiveRecord::Migration[8.0]
   def up
+    # On a fresh install the auto-groups (anonymous=4, logged_in_users=5) are created by
+    # db/fixtures/002_groups.rb via Group.ensure_automatic_groups! after migrations finish.
+    # The only work this migration does is rename any pre-existing user-created groups that
+    # collided with those reserved names, so they don't block the seed's upserts. On a fresh
+    # install both SELECTs come back empty and the migration is a no-op.
     legacy_anonymous_group_id = DB.query_single(<<~SQL).first
       SELECT id FROM groups WHERE name = 'anonymous' AND id <> 4;
     SQL
@@ -10,9 +15,6 @@ class EnsureAnonymousAndLoggedInUsersAutoGroups < ActiveRecord::Migration[8.0]
       SELECT id FROM groups WHERE name = 'logged_in_users' AND id <> 5;
     SQL
 
-    # Make sure any existing groups with the name `anonymous` or
-    # `logged_in_users` are renamed to avoid conflicts with the
-    # new auto groups. Also make sure to rebake posts & update group mentions.
     if legacy_anonymous_group_id.present?
       execute(<<~SQL)
         UPDATE groups SET name = 'anonymous_legacy_' || id::text
@@ -38,18 +40,6 @@ class EnsureAnonymousAndLoggedInUsersAutoGroups < ActiveRecord::Migration[8.0]
         legacy_logged_in_users_group_id,
       )
     end
-
-    # The `anonymous` (id 4) and `logged_in_users` (id 5) auto groups are
-    # pseudogroups — they have no group_users rows; membership is implicit.
-    # Seed the rows here so callers that look them up by id don't fail before
-    # db/fixtures/002_groups.rb runs.
-    execute(<<~SQL)
-      INSERT INTO groups (id, name, automatic, visibility_level, created_at, updated_at)
-      VALUES
-        (4, 'anonymous', true, 3, NOW(), NOW()),
-        (5, 'logged_in_users', true, 3, NOW(), NOW())
-      ON CONFLICT (id) DO NOTHING
-    SQL
   end
 
   def down
