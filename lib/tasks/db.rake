@@ -124,16 +124,24 @@ class SeedHelper
 end
 
 def execute_db_migration
-  ActiveRecord::Tasks::DatabaseTasks.migrate
+  timings = {}
+
+  timings[:migrate] = Benchmark.realtime { ActiveRecord::Tasks::DatabaseTasks.migrate }
 
   if ENV["SKIP_SEED_FU"] != "1"
-    Rake::Task["db:seed"].reenable
-    Rake::Task["db:seed"].invoke
+    timings[:seed] = Benchmark.realtime do
+      Rake::Task["db:seed"].reenable
+      Rake::Task["db:seed"].invoke
+    end
   end
 
   if !Discourse.skip_post_deployment_migrations? && ENV["SKIP_OPTIMIZE_ICONS"] != "1"
-    SiteIconManager.ensure_optimized!
+    timings[:optimize_icons] = Benchmark.realtime { SiteIconManager.ensure_optimized! }
   end
+
+  total = timings.values.sum
+  parts = timings.map { |phase, secs| "#{phase}=#{secs.round(2)}s" }.join(" ")
+  puts "[db:migrate timings] #{parts} total=#{total.round(2)}s"
 end
 
 task "multisite:migrate" => %w[
