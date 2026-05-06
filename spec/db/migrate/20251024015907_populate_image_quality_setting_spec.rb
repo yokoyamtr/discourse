@@ -8,26 +8,47 @@ RSpec.describe PopulateImageQualitySetting do
     ActiveRecord::Migration.verbose = false
   end
 
-  after { ActiveRecord::Migration.verbose = @original_verbose }
+  after do
+    ActiveRecord::Migration.verbose = @original_verbose
+    Discourse.clear_site_creation_date_cache
+  end
 
-  it "works" do
-    mapping = { 60 => 50, 75 => 70, 99 => 90, 100 => 100 }
+  it "is a no-op on fresh installs (image_quality comes from the YAML default)" do
+    expect { PopulateImageQualitySetting.new.up }.not_to change {
+      DB.query_single("SELECT count(*) FROM site_settings WHERE name = 'image_quality'").first
+    }
+  end
 
-    mapping.each do |current, expected|
-      # SETUP
-      DB.exec(<<~SQL)
-        INSERT INTO site_settings (name, data_type, value, created_at, updated_at)
-        VALUES ('recompress_original_jpg_quality', 1, #{current}, NOW(), NOW())
-        ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value
-      SQL
+  context "when the site is an existing install" do
+    # The migration only fires its data path when Migration::Helpers.existing_site? is true,
+    # which depends on the earliest schema_migration_details.created_at being > 1 hour ago.
+    # The freedom_patches in lib/freedom_patches/schema_migration_details.rb populate that
+    # table on every migration run, so we just backdate it here and clear the memoized
+    # site_creation_date so the migration sees us as an existing install.
+    before do
+      DB.exec("UPDATE schema_migration_details SET created_at = NOW() - INTERVAL '2 hours'")
+      Discourse.clear_site_creation_date_cache
+    end
 
-      # EXERCISE
-      PopulateImageQualitySetting.new.up
+    it "maps the deprecated recompress_original_jpg_quality value into image_quality buckets" do
+      mapping = { 60 => 50, 75 => 70, 99 => 90, 100 => 100 }
 
-      # ASSERT
-      row = DB.query("SELECT value FROM site_settings WHERE name = 'image_quality'")[0]
+      mapping.each do |current, expected|
+        # SETUP
+        DB.exec(<<~SQL)
+          INSERT INTO site_settings (name, data_type, value, created_at, updated_at)
+          VALUES ('recompress_original_jpg_quality', 1, #{current}, NOW(), NOW())
+          ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value
+        SQL
 
-      expect(row.value.to_i).to eq(expected)
+        # EXERCISE
+        PopulateImageQualitySetting.new.up
+
+        # ASSERT
+        row = DB.query("SELECT value FROM site_settings WHERE name = 'image_quality'")[0]
+
+        expect(row.value.to_i).to eq(expected)
+      end
     end
   end
 end
