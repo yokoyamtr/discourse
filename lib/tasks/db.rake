@@ -76,27 +76,36 @@ begin
   Rake::Task["db:rollback"].clear
 end
 
-# After Rails restores structure.sql (via DatabaseTasks.load_schema -> structure_load -> psql),
-# schema_migrations is populated with one row per migration version but schema_migration_details
-# is left empty. The freedom_patches in lib/freedom_patches/schema_migration_details.rb only
-# inserts a details row when a Migration object actually runs, which it doesn't on a structure
-# restore. Backfill the details table so Discourse.site_creation_date (which reads the earliest
-# created_at from schema_migration_details) returns a real timestamp on fresh installs.
+# After Rails restores structure.sql, schema_migrations is populated with one row per
+# migration version but schema_migration_details is left empty — the freedom_patches in
+# lib/freedom_patches/schema_migration_details.rb only inserts a details row when a Migration
+# object actually runs, which it doesn't on a structure restore. Without this backfill,
+# Discourse.site_creation_date (earliest created_at in schema_migration_details) returns nil
+# and any code that does arithmetic on it (e.g. CurrentUserSerializer#has_new_upcoming_changes
+# does `Discourse.site_creation_date + 1.hour`) blows up with NoMethodError on nil.
 #
-# We hook db:schema:load rather than the more-generic DatabaseTasks.structure_load because the
-# task only depends on :load_config — config/initializers/002-freedom_patches.rb's to_prepare
-# block hasn't fired yet, so a method-level prepend wouldn't be loaded in time.
-Rake::Task["db:schema:load"].enhance do
-  conn = ActiveRecord::Base.connection
-  conn.execute(<<~SQL) if conn.table_exists?("schema_migration_details")
-      INSERT INTO schema_migration_details (version, created_at)
-      SELECT sm.version, current_timestamp
-        FROM schema_migrations sm
-        LEFT JOIN schema_migration_details smd ON smd.version = sm.version
-       WHERE smd.version IS NULL
-       ORDER BY sm.version
-    SQL
+# We prepend on DatabaseTasks.load_schema rather than enhancing a specific rake task because
+# Rails 8 reaches load_schema via several paths — db:schema:load (e.g. from db:setup),
+# db:test:load_schema (e.g. from `Migration.maintain_test_schema!` → `bin/rails db:test:prepare`),
+# and db:reconstruct_from_schema — only some of which go through a rake task we own.
+# lib/tasks/db.rake is loaded by Rake task discovery before any specific task runs, and
+# ActiveRecord is already required by the railties tasks at that point.
+module BackfillSchemaMigrationDetails
+  def load_schema(*)
+    result = super
+    conn = ActiveRecord::Base.connection
+    conn.execute(<<~SQL) if conn.table_exists?("schema_migration_details")
+        INSERT INTO schema_migration_details (version, created_at)
+        SELECT sm.version, current_timestamp
+          FROM schema_migrations sm
+          LEFT JOIN schema_migration_details smd ON smd.version = sm.version
+         WHERE smd.version IS NULL
+         ORDER BY sm.version
+      SQL
+    result
+  end
 end
+ActiveRecord::Tasks::DatabaseTasks.singleton_class.prepend(BackfillSchemaMigrationDetails)
 
 task "db:rollback" => %w[environment set_locale] do |_, args|
   step = ENV["STEP"] ? ENV["STEP"].to_i : 1
