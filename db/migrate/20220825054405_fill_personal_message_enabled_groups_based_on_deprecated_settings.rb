@@ -2,6 +2,10 @@
 
 class FillPersonalMessageEnabledGroupsBasedOnDeprecatedSettings < ActiveRecord::Migration[7.0]
   def up
+    # Fresh installs use the YAML default for personal_message_enabled_groups; this is a backfill
+    # from deprecated settings that only ever existed on existing sites.
+    return if Migration::Helpers.new_site?
+
     enable_personal_messages_raw =
       DB.query_single(
         "SELECT value FROM site_settings WHERE name = 'enable_personal_messages'",

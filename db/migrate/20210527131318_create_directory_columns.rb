@@ -14,26 +14,12 @@ class CreateDirectoryColumns < ActiveRecord::Migration[6.1]
 
     add_index :directory_columns, %i[enabled position user_field_id], name: "directory_column_index"
 
-    create_automatic_columns
+    # The default automatic columns are inserted by db/fixtures/008_directory_columns.rb.
+    # 20260505222400_mark_existing_sites_as_seeded.rb gates the fixture for upgrading sites
+    # that already have the rows from before this migration was made data-free.
   end
 
   def down
     drop_table :directory_columns
-  end
-
-  def create_automatic_columns
-    DB.exec(<<~SQL)
-      INSERT INTO directory_columns (
-        name, automatic, enabled, automatic_position, position, icon
-      )
-      VALUES
-        ( 'likes_received', true, true, 1, 1, 'heart' ),
-        ( 'likes_given', true, true, 2, 2, 'heart' ),
-        ( 'topic_count', true, true, 3, 3, NULL ),
-        ( 'post_count', true, true, 4, 4, NULL ),
-        ( 'topics_entered', true, true, 5, 5, NULL ),
-        ( 'posts_read', true, true, 6, 6, NULL ),
-        ( 'days_visited', true, true, 7, 7, NULL );
-      SQL
   end
 end

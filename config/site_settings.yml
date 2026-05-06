@@ -3673,6 +3673,28 @@ uncategorized:
     default: false
     hidden: true
 
+  # Flipped to true by db/fixtures/700_sidebar.rb after the default Community section, its
+  # links and sidebar URLs have been seeded once, and by
+  # 20260505222400_mark_existing_sites_as_seeded.rb on the upgrade deploy for sites that
+  # already have the rows from the original migrations. While false the seed will run and
+  # populate the table; once true subsequent db:seed runs bail before touching the rows so
+  # admin customizations survive every deploy.
+  #
+  # The seed writes the flag via raw SQL (`INSERT … ON CONFLICT DO UPDATE`) rather than
+  # `SiteSetting.sidebar_seeded =`, because db:setup chains through db:create which sets
+  # GlobalSetting.skip_redis = true; in that context config/initializers/005-site_settings.rb
+  # swaps the SiteSetting provider for LocalProcessProvider, whose `save` is in-memory only
+  # and would not persist the flip.
+  sidebar_seeded:
+    default: false
+    hidden: true
+
+  # Same pattern as sidebar_seeded — flipped to true by db/fixtures/008_directory_columns.rb
+  # after the automatic user-directory columns are seeded.
+  directory_columns_seeded:
+    default: false
+    hidden: true
+
   # Nothing past this threshold is ever considered new
   # this is calculated dynamically every 15 minutes
   min_new_topics_time:

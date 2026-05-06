@@ -2,6 +2,11 @@
 
 class SetAssignAllowedOnGroupsDefault < ActiveRecord::Migration[5.2]
   def up
+    # Fresh installs use the YAML default (Group::AUTO_GROUPS[:staff]). Existing sites still
+    # need this backfill, which captures the upgrade-path branch around the older "staff"
+    # string literal.
+    return if Migration::Helpers.new_site?
+
     current_values =
       DB.query_single(
         "SELECT value FROM site_settings WHERE name = 'assign_allowed_on_groups'",

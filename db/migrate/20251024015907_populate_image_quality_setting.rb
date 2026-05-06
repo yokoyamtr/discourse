@@ -2,6 +2,10 @@
 
 class PopulateImageQualitySetting < ActiveRecord::Migration[8.0]
   def up
+    # Fresh installs use the YAML default for image_quality; this migration only backfills the
+    # row from the deprecated recompress_original_jpg_quality on existing sites.
+    return if Migration::Helpers.new_site?
+
     execute(<<~SQL)
       WITH src AS (
         SELECT

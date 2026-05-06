@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 class AddMyMessagesLinkToSidebar < ActiveRecord::Migration[7.2]
   def up
+    # On a fresh install the sidebar links are created by db/fixtures/700_sidebar.rb.
+    return if Migration::Helpers.new_site?
+
     # Find the community sidebar section
     community_section =
       DB.query_single(

@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 class AddFilterLinkToSidebar < ActiveRecord::Migration[7.0]
   def up
+    # On a fresh install the sidebar links are created by db/fixtures/700_sidebar.rb.
+    return if Migration::Helpers.new_site?
+
     # Find the community section
     community_section_id = execute(<<~SQL).first&.fetch("id")
       SELECT id FROM sidebar_sections WHERE section_type = 0 LIMIT 1

@@ -2,6 +2,9 @@
 
 class AddInvitesLinkToSidebar < ActiveRecord::Migration[7.1]
   def up
+    # On a fresh install the sidebar links are created by db/fixtures/700_sidebar.rb.
+    return if Migration::Helpers.new_site?
+
     community_section_id = DB.query_single(<<~SQL).first
       SELECT id
       FROM sidebar_sections
