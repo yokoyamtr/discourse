@@ -1,3 +1,6 @@
+import Component from "@glimmer/component";
+import { service } from "@ember/service";
+import AdminDashboardSiteTraffic from "discourse/admin/components/admin-dashboard-site-traffic";
 import DashboardDateRange from "discourse/admin/components/dashboard/date-range";
 import DashboardEngagement from "discourse/admin/components/dashboard/engagement";
 import DashboardHighlights from "discourse/admin/components/dashboard/highlights";
@@ -31,53 +34,63 @@ const sections = [
   },
 ];
 
-const RedesignedAdminDashboard = <template>
-  <div class="db-toolbar">
-    <h1>Dashboard</h1>
+export default class RedesignedAdminDashboard extends Component {
+  @service siteSettings;
 
-    <div class="db-toolbar__actions">
-      <DashboardDateRange
-        @period={{@period}}
-        @startDate={{@startDate}}
-        @endDate={{@endDate}}
-        @setPeriod={{@setPeriod}}
-        @setCustomDateRange={{@setCustomDateRange}}
-      />
+  get useExperimentalSiteTraffic() {
+    return this.siteSettings.experimental_dashboard_improvements_site_traffic;
+  }
 
-      <DMenu
-        @identifier="db-customise"
-        @icon="gear"
-        @label="Customise"
-        @triggerClass="btn-default"
-        @modalForMobile={{true}}
-      >
-        <:content>
-          <div class="db-customise">
-            <ul class="db-customise__list">
-              {{#each sections as |s|}}
-                <li class="db-customise__row">
-                  <span class="db-customise__drag-handle">{{icon
-                      "grip-vertical"
-                    }}</span>
-                  <span class="db-customise__section-name">{{i18n
-                      s.label
-                    }}</span>
-                  <DToggleSwitch @state={{s.visible}} />
-                </li>
-              {{/each}}
-            </ul>
-          </div>
-        </:content>
-      </DMenu>
+  <template>
+    <div class="db-toolbar">
+      <h1>Dashboard</h1>
+
+      <div class="db-toolbar__actions">
+        <DashboardDateRange
+          @period={{@period}}
+          @startDate={{@startDate}}
+          @endDate={{@endDate}}
+          @setPeriod={{@setPeriod}}
+          @setCustomDateRange={{@setCustomDateRange}}
+        />
+
+        <DMenu
+          @identifier="db-customise"
+          @icon="gear"
+          @label="Customise"
+          @triggerClass="btn-default"
+          @modalForMobile={{true}}
+        >
+          <:content>
+            <div class="db-customise">
+              <ul class="db-customise__list">
+                {{#each sections as |s|}}
+                  <li class="db-customise__row">
+                    <span class="db-customise__drag-handle">{{icon
+                        "grip-vertical"
+                      }}</span>
+                    <span class="db-customise__section-name">{{i18n
+                        s.label
+                      }}</span>
+                    <DToggleSwitch @state={{s.visible}} />
+                  </li>
+                {{/each}}
+              </ul>
+            </div>
+          </:content>
+        </DMenu>
+      </div>
     </div>
-  </div>
 
-  <div class="db-main">
-    <DashboardHighlights @startDate={{@startDate}} @endDate={{@endDate}} />
-    <DashboardReports @startDate={{@startDate}} @endDate={{@endDate}} />
-    <DashboardTraffic @startDate={{@startDate}} @endDate={{@endDate}} />
-    <DashboardEngagement @startDate={{@startDate}} @endDate={{@endDate}} />
-  </div>
-</template>;
-
-export default RedesignedAdminDashboard;
+    <div class="db-main">
+      <DashboardHighlights @startDate={{@startDate}} @endDate={{@endDate}} />
+      <DashboardReports @startDate={{@startDate}} @endDate={{@endDate}} />
+      {{#if this.useExperimentalSiteTraffic}}
+        <AdminDashboardSiteTraffic />
+      {{else}}
+        <DashboardTraffic @startDate={{@startDate}} @endDate={{@endDate}} />
+      {{/if}}
+      <DashboardEngagement @startDate={{@startDate}} @endDate={{@endDate}} />
+    </div>
+  </template>
+}

@@ -115,7 +115,7 @@ export default class AdminReportStackedChart extends Component {
         },
         plugins: {
           legend: {
-            display: true,
+            display: chartOptions.showLegend ?? true,
             position: "bottom",
             onClick: (e, legendItem, legend) => {
               const index = legendItem.datasetIndex;
@@ -182,10 +182,11 @@ export default class AdminReportStackedChart extends Component {
                   (sum, item) => sum + parseInt(item.parsed.y || 0, 10),
                   0
                 );
-                return `Total: ${total}`;
+                return `Total: ${total.toLocaleString()}`;
               },
-              title: (tooltipItem) =>
-                moment(tooltipItem[0].parsed.x).format("LL"),
+              title:
+                chartOptions.tooltipTitleCallback ||
+                ((tooltipItem) => moment(tooltipItem[0].parsed.x).format("LL")),
             },
           },
         },
@@ -202,15 +203,24 @@ export default class AdminReportStackedChart extends Component {
           y: {
             stacked: true,
             display: true,
+            beginAtZero: true,
             grid: {
               color: getCSSColor("--primary-very-low"),
             },
             ticks: {
               callback: (label) => number(label),
               sampleSize: 5,
-              maxRotation: 25,
+              maxRotation: chartOptions.yMaxRotation ?? 25,
               minRotation: 0,
-              stepSize: 1,
+              ...(chartOptions.yStepSize !== undefined &&
+              chartOptions.yStepSize !== null
+                ? { stepSize: chartOptions.yStepSize }
+                : chartOptions.yStepSize === undefined
+                  ? { stepSize: 1 }
+                  : {}),
+              ...(chartOptions.yMaxTicksLimit !== undefined
+                ? { maxTicksLimit: chartOptions.yMaxTicksLimit }
+                : {}),
             },
           },
           x: {
@@ -228,6 +238,16 @@ export default class AdminReportStackedChart extends Component {
               sampleSize: 5,
               maxRotation: 50,
               minRotation: 0,
+              autoSkip: chartOptions.xAutoSkip ?? false,
+              ...(chartOptions.xMaxTicksLimit !== undefined
+                ? { maxTicksLimit: chartOptions.xMaxTicksLimit }
+                : {}),
+              ...(chartOptions.xTicksCallback
+                ? { callback: chartOptions.xTicksCallback }
+                : {}),
+              ...(chartOptions.xTickColorCallback
+                ? { color: chartOptions.xTickColorCallback }
+                : {}),
             },
           },
         },
