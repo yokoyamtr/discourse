@@ -40,8 +40,16 @@ after_initialize do
       # Disable welcome message because that is what the bot is supposed to replace.
       SiteSetting.send_welcome_message = false if SiteSetting.send_welcome_message
     end
-    # The allowed_iframes append for /discobot/certificate.svg lives in
-    # plugins/discourse-narrative-bot/db/fixtures/003_certificate_iframe.rb.
+  end
+
+  # Allow the discobot certificate iframe in cooked posts when the bot is enabled. This
+  # used to mutate SiteSetting.allowed_iframes at boot, but storing UI-derived state in the
+  # database meant test_setup#remove_override! cleared it between examples; routing it
+  # through a modifier keeps it scoped to the actual cook-flow consumer in lib/pretty_text.rb.
+  register_modifier(:pretty_text_allowed_iframes) do |list|
+    next list unless SiteSetting.discourse_narrative_bot_enabled
+    certificate_path = "#{Discourse.base_url}/discobot/certificate.svg"
+    list.include?(certificate_path) ? list : list + [certificate_path]
   end
 
   self.add_model_callback(User, :after_destroy) { DiscourseNarrativeBot::Store.remove(self.id) }

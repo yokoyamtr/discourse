@@ -203,9 +203,20 @@ module PrettyText
       # note, any additional options added to __optInput here must be
       # also be added to the buildOptions function in pretty-text.js,
       # otherwise they will be discarded
+      # Plugins can extend the iframe allowlist for the cook flow without mutating the
+      # persisted SiteSetting.allowed_iframes value (which test_setup#remove_override!
+      # would clear between examples anyway). Discourse's narrative bot uses this to
+      # whitelist /discobot/certificate.svg without writing to the DB.
+      allowed_iframes =
+        DiscoursePluginRegistry.apply_modifier(
+          :pretty_text_allowed_iframes,
+          SiteSetting.allowed_iframes.split("|"),
+        )
+
       buffer = +<<~JS
         __optInput = {};
         __optInput.siteSettings = #{SiteSetting.client_settings_json};
+        __optInput.siteSettings.allowed_iframes = #{allowed_iframes.join("|").to_json};
         #{"__optInput.disableEmojis = true" if opts[:disable_emojis]}
         __paths = #{paths_json};
         __optInput.getURL = __getURL;
