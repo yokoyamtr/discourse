@@ -263,6 +263,27 @@ export default class AdminReportStackedChart extends Component {
             ...(chartOptions.xMax
               ? { max: chartOptions.xMax, bounds: "ticks" }
               : {}),
+            // afterBuildTicks: ensure the first and last data-position
+            // ticks are always present even after autoSkip thinning. Only
+            // applied when xPinFirstLast is set so other reports keep
+            // Chart.js's default tick behavior.
+            ...(chartOptions.xPinFirstLast
+              ? {
+                  afterBuildTicks: (axis) => {
+                    const firstX = data.labels[0];
+                    const lastX = data.labels[data.labels.length - 1];
+                    const firstMs = +new Date(firstX);
+                    const lastMs = +new Date(lastX);
+                    const has = (v) => axis.ticks.some((t) => t.value === v);
+                    if (!has(firstMs)) {
+                      axis.ticks.unshift({ value: firstMs, label: "" });
+                    }
+                    if (!has(lastMs)) {
+                      axis.ticks.push({ value: lastMs, label: "" });
+                    }
+                  },
+                }
+              : {}),
             ticks: {
               color: getCSSColor("--primary-medium"),
               font: { size: 11 },
@@ -270,6 +291,7 @@ export default class AdminReportStackedChart extends Component {
               maxRotation: 50,
               minRotation: 0,
               autoSkip: chartOptions.xAutoSkip ?? false,
+              ...(chartOptions.xPinFirstLast ? { source: "data" } : {}),
               ...(chartOptions.xMaxTicksLimit !== undefined
                 ? { maxTicksLimit: chartOptions.xMaxTicksLimit }
                 : {}),
