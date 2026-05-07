@@ -258,8 +258,11 @@ export default class AdminReportStackedChart extends Component {
             // Extend the visible x-range past the last bucket when xMax is
             // provided. Without this, Chart.js fits the axis tight to the
             // last data point and the rightmost bar can render with 0
-            // visible width.
-            ...(chartOptions.xMax ? { max: chartOptions.xMax } : {}),
+            // visible width. `bounds: "ticks"` further ensures the axis
+            // extends to the nearest tick boundary on each side.
+            ...(chartOptions.xMax
+              ? { max: chartOptions.xMax, bounds: "ticks" }
+              : {}),
             ticks: {
               color: getCSSColor("--primary-medium"),
               font: { size: 11 },
