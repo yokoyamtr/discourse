@@ -208,7 +208,8 @@ export default class AdminReportStackedChart extends Component {
               color: getCSSColor("--primary-very-low"),
             },
             ticks: {
-              color: getCSSColor("--primary"),
+              color: getCSSColor("--primary-medium"),
+              font: { size: 11 },
               callback: (label) => number(label),
               sampleSize: 5,
               maxRotation: chartOptions.yMaxRotation ?? 25,
@@ -236,7 +237,8 @@ export default class AdminReportStackedChart extends Component {
                 : Report.unitForDatapoints(data.labels.length),
             },
             ticks: {
-              color: getCSSColor("--primary"),
+              color: getCSSColor("--primary-medium"),
+              font: { size: 11 },
               sampleSize: 5,
               maxRotation: 50,
               minRotation: 0,
