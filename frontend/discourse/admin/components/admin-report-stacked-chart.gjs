@@ -95,7 +95,6 @@ export default class AdminReportStackedChart extends Component {
         hidden: chartOptions.hiddenLabels.includes(series.req),
         borderRadius: 2,
         maxBarThickness: 30,
-        req: series.req,
       })),
     };
 
@@ -106,14 +105,7 @@ export default class AdminReportStackedChart extends Component {
     return {
       type: "bar",
       data,
-      plugins: [
-        gradientPlugin,
-        // emptyTooltipPlugin hides the tooltip on bars where every series
-        // is zero. Some reports (e.g., site traffic with filled-in
-        // missing-data days) want to show "0" on those bars instead, so
-        // the plugin is opt-out via chartOptions.showEmptyTooltip.
-        ...(chartOptions.showEmptyTooltip ? [] : [emptyTooltipPlugin]),
-      ],
+      plugins: [gradientPlugin, emptyTooltipPlugin],
       options: {
         responsive: true,
         maintainAspectRatio: false,
@@ -123,7 +115,7 @@ export default class AdminReportStackedChart extends Component {
         },
         plugins: {
           legend: {
-            display: chartOptions.showLegend ?? true,
+            display: true,
             position: "bottom",
             onClick: (e, legendItem, legend) => {
               const index = legendItem.datasetIndex;
@@ -166,45 +158,36 @@ export default class AdminReportStackedChart extends Component {
               },
             },
           },
-          tooltip: chartOptions.tooltipExternal
-            ? {
-                enabled: false,
-                external: chartOptions.tooltipExternal,
-                mode: "index",
-                intersect: false,
-              }
-            : {
-                mode: "index",
-                intersect: false,
-                backgroundColor: getCSSColor("--primary"),
-                titleColor: getCSSColor("--secondary"),
-                bodyColor: getCSSColor("--secondary"),
-                footerColor: getCSSColor("--secondary"),
-                titleMarginBottom: 16,
-                footerMarginTop: 16,
-                padding: {
-                  left: 20,
-                  right: 20,
-                  top: 12,
-                  bottom: 12,
-                },
-                bodySpacing: 8,
-                cornerRadius: 8,
-                boxPadding: 4,
-                callbacks: {
-                  beforeFooter: (tooltipItem) => {
-                    const total = tooltipItem.reduce(
-                      (sum, item) => sum + parseInt(item.parsed.y || 0, 10),
-                      0
-                    );
-                    return `Total: ${total.toLocaleString()}`;
-                  },
-                  title:
-                    chartOptions.tooltipTitleCallback ||
-                    ((tooltipItem) =>
-                      moment(tooltipItem[0].parsed.x).format("LL")),
-                },
+          tooltip: {
+            mode: "index",
+            intersect: false,
+            backgroundColor: getCSSColor("--primary"),
+            titleColor: getCSSColor("--secondary"),
+            bodyColor: getCSSColor("--secondary"),
+            footerColor: getCSSColor("--secondary"),
+            titleMarginBottom: 16,
+            footerMarginTop: 16,
+            padding: {
+              left: 20,
+              right: 20,
+              top: 12,
+              bottom: 12,
+            },
+            bodySpacing: 8,
+            cornerRadius: 8,
+            boxPadding: 4,
+            callbacks: {
+              beforeFooter: (tooltipItem) => {
+                const total = tooltipItem.reduce(
+                  (sum, item) => sum + parseInt(item.parsed.y || 0, 10),
+                  0
+                );
+                return `Total: ${total}`;
               },
+              title: (tooltipItem) =>
+                moment(tooltipItem[0].parsed.x).format("LL"),
+            },
+          },
         },
 
         layout: {
@@ -219,35 +202,20 @@ export default class AdminReportStackedChart extends Component {
           y: {
             stacked: true,
             display: true,
-            beginAtZero: true,
             grid: {
               color: getCSSColor("--primary-very-low"),
             },
             ticks: {
-              color: getCSSColor("--primary-medium"),
-              font: { size: 11 },
               callback: (label) => number(label),
               sampleSize: 5,
-              maxRotation: chartOptions.yMaxRotation ?? 25,
+              maxRotation: 25,
               minRotation: 0,
-              ...(chartOptions.yStepSize !== undefined &&
-              chartOptions.yStepSize !== null
-                ? { stepSize: chartOptions.yStepSize }
-                : chartOptions.yStepSize === undefined
-                  ? { stepSize: 1 }
-                  : {}),
-              ...(chartOptions.yMaxTicksLimit !== undefined
-                ? { maxTicksLimit: chartOptions.yMaxTicksLimit }
-                : {}),
+              stepSize: 1,
             },
           },
           x: {
             stacked: true,
             display: true,
-            // Add edge padding so the first and last bars aren't clipped
-            // at the chart edges. Opt-in so other reports keep Chart.js's
-            // default tight-to-data fit.
-            offset: chartOptions.xOffset ?? false,
 
             grid: { display: false },
             type: "time",
@@ -255,34 +223,11 @@ export default class AdminReportStackedChart extends Component {
               unit: chartOptions.chartGrouping
                 ? Report.unitForGrouping(chartOptions.chartGrouping)
                 : Report.unitForDatapoints(data.labels.length),
-              // Align week ticks to ISO week (Monday → Sunday) so weekly
-              // bar labels sit under each bar's center.
-              isoWeekday: 1,
             },
-            // Extend the visible x-range past the last bucket when xMax is
-            // provided. Without this, Chart.js fits the axis tight to the
-            // last data point and the rightmost bar can render with 0
-            // visible width. `bounds: "ticks"` further ensures the axis
-            // extends to the nearest tick boundary on each side.
-            ...(chartOptions.xMax
-              ? { max: chartOptions.xMax, bounds: "ticks" }
-              : {}),
             ticks: {
-              color: getCSSColor("--primary-medium"),
-              font: { size: 11 },
               sampleSize: 5,
               maxRotation: 50,
               minRotation: 0,
-              autoSkip: chartOptions.xAutoSkip ?? false,
-              ...(chartOptions.xMaxTicksLimit !== undefined
-                ? { maxTicksLimit: chartOptions.xMaxTicksLimit }
-                : {}),
-              ...(chartOptions.xTicksCallback
-                ? { callback: chartOptions.xTicksCallback }
-                : {}),
-              ...(chartOptions.xTickColorCallback
-                ? { color: chartOptions.xTickColorCallback }
-                : {}),
             },
           },
         },
