@@ -95,6 +95,7 @@ export default class AdminReportStackedChart extends Component {
         hidden: chartOptions.hiddenLabels.includes(series.req),
         borderRadius: 2,
         maxBarThickness: 30,
+        req: series.req,
       })),
     };
 
@@ -158,37 +159,45 @@ export default class AdminReportStackedChart extends Component {
               },
             },
           },
-          tooltip: {
-            mode: "index",
-            intersect: false,
-            backgroundColor: getCSSColor("--primary"),
-            titleColor: getCSSColor("--secondary"),
-            bodyColor: getCSSColor("--secondary"),
-            footerColor: getCSSColor("--secondary"),
-            titleMarginBottom: 16,
-            footerMarginTop: 16,
-            padding: {
-              left: 20,
-              right: 20,
-              top: 12,
-              bottom: 12,
-            },
-            bodySpacing: 8,
-            cornerRadius: 8,
-            boxPadding: 4,
-            callbacks: {
-              beforeFooter: (tooltipItem) => {
-                const total = tooltipItem.reduce(
-                  (sum, item) => sum + parseInt(item.parsed.y || 0, 10),
-                  0
-                );
-                return `Total: ${total.toLocaleString()}`;
+          tooltip: chartOptions.tooltipExternal
+            ? {
+                enabled: false,
+                external: chartOptions.tooltipExternal,
+                mode: "index",
+                intersect: false,
+              }
+            : {
+                mode: "index",
+                intersect: false,
+                backgroundColor: getCSSColor("--primary"),
+                titleColor: getCSSColor("--secondary"),
+                bodyColor: getCSSColor("--secondary"),
+                footerColor: getCSSColor("--secondary"),
+                titleMarginBottom: 16,
+                footerMarginTop: 16,
+                padding: {
+                  left: 20,
+                  right: 20,
+                  top: 12,
+                  bottom: 12,
+                },
+                bodySpacing: 8,
+                cornerRadius: 8,
+                boxPadding: 4,
+                callbacks: {
+                  beforeFooter: (tooltipItem) => {
+                    const total = tooltipItem.reduce(
+                      (sum, item) => sum + parseInt(item.parsed.y || 0, 10),
+                      0
+                    );
+                    return `Total: ${total.toLocaleString()}`;
+                  },
+                  title:
+                    chartOptions.tooltipTitleCallback ||
+                    ((tooltipItem) =>
+                      moment(tooltipItem[0].parsed.x).format("LL")),
+                },
               },
-              title:
-                chartOptions.tooltipTitleCallback ||
-                ((tooltipItem) => moment(tooltipItem[0].parsed.x).format("LL")),
-            },
-          },
         },
 
         layout: {
@@ -235,6 +244,9 @@ export default class AdminReportStackedChart extends Component {
               unit: chartOptions.chartGrouping
                 ? Report.unitForGrouping(chartOptions.chartGrouping)
                 : Report.unitForDatapoints(data.labels.length),
+              // Align week ticks to ISO week (Monday → Sunday) so weekly
+              // bar labels sit under each bar's center.
+              isoWeekday: 1,
             },
             ticks: {
               color: getCSSColor("--primary-medium"),
