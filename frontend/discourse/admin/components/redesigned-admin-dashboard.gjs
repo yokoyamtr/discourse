@@ -85,6 +85,12 @@ export default class RedesignedAdminDashboard extends Component {
     <div class="db-main">
       <DashboardHighlights @startDate={{@startDate}} @endDate={{@endDate}} />
       <DashboardReports @startDate={{@startDate}} @endDate={{@endDate}} />
+      {{!
+        Site traffic: under the experimental flag we render the working
+        prototype (which manages its own period selector and section chrome
+        via Dashboard::Section); otherwise the placeholder Dashboard::Traffic
+        from #39841 stays in for the broader dashboard layout.
+      }}
       {{#if this.useExperimentalSiteTraffic}}
         <AdminDashboardSiteTraffic />
       {{else}}
