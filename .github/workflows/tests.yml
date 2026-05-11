@@ -69,6 +69,14 @@ jobs:
         include:
           - target: core
             build_type: system
+          - target: core-plugins
+            build_type: system
+          - target: chat
+            build_type: system
+          - target: official-plugins
+            build_type: system
+          - target: themes
+            build_type: system
 
     steps:
       - name: Enable jemalloc
