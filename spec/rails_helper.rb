@@ -632,68 +632,137 @@ RSpec.configure do |config|
     Capybara::Playwright::Node.prepend(CapybaraPlaywrightNodePatch)
     Capybara::Playwright::Browser.prepend(CapybaraPlaywrightBrowserPatch)
 
-    # capybara-playwright-driver's Browser#evaluate_async_script wraps the user
-    # script in a `new Promise((resolve) => ...)` shim, then calls Playwright's
-    # evaluate_handle (returns a JSHandle) followed by wrap_node to dereference
-    # the handle into a Ruby value. That's two-to-three IPC round-trips per
-    # call. Playwright's plain `evaluate` already awaits a returned Promise and
-    # returns the resolved value serialized in a single round-trip. Every
-    # caller of evaluate_async_script in this repo
-    # (`execute_async_client_settled_script` in this file + 4 helpers in
-    # spec/system/page_objects/cdp.rb) only ever resolves with `null` or a
-    # primitive `string`, never an object/element. Substituting `evaluate`
-    # for the evaluate_handle + wrap_node pair halves the IPC cost of the
-    # wait_for_client_settled call that fires after every patched Capybara
-    # action (click, send_keys, visit, ...).
-    module CapybaraPlaywrightBrowserEvaluateAsyncFastPatch
-      def evaluate_async_script(script, *args)
-        assert_page_alive do
-          js = <<~JAVASCRIPT
-          function(_arguments){
-            let args = Array.prototype.slice.call(_arguments);
-            return new Promise((resolve, reject) => {
-              args.push(resolve);
-              (function(){ #{script} }).apply(this, args);
-            });
-          }
-          JAVASCRIPT
-          @playwright_page.capybara_current_frame.evaluate(js, arg: unwrap_node(args))
+    # Opt-IN soft reset for `Capybara::Playwright::Driver#reset!`. The upstream
+    # `clear_browser_contexts` closes the BrowserContext, nils `@browser`, and
+    # forces the next test to rebuild Browser+Context+Page from scratch. The
+    # soft reset keeps the primary BrowserContext + primary Page alive between
+    # examples and only wipes per-test state, saving the full-page-reload cost
+    # on every reset.
+    #
+    # Specs opt in via the `:soft_reset` metadata at the top-level describe.
+    # Tracing (`:trace` metadata) needs the full BrowserContext lifecycle to
+    # flush a trace zip, so that path falls through to upstream
+    # `clear_browser_contexts`. Any unexpected failure in the soft-reset path
+    # also falls through, so a single broken reset costs at most one
+    # example's full reset rather than cascading.
+    module CapybaraPlaywrightDriverSoftResetPatch
+      def reset!
+        if callback_on_save_screenshot?
+          raw_screenshot = @browser&.raw_screenshot
+          callback_on_save_screenshot(raw_screenshot) if raw_screenshot
         end
-      end
-    end
-    Capybara::Playwright::Browser.prepend(CapybaraPlaywrightBrowserEvaluateAsyncFastPatch)
 
-    # The upstream capybara-playwright-driver calls `@element.enabled?` at the
-    # top of assert_element_not_stale as a defensive staleness pre-check before
-    # every node read (visible?, visible_text, find_css, [], value, checked?,
-    # etc.). Each call is a Playwright IPC round-trip; together they were
-    # ~7-17% of wall time on browser-heavy system specs (measured via
-    # stackprof on login_spec.rb / drafts_spec.rb / about_page_spec.rb).
-    # The pre-check is redundant: every operation the wrapped block performs
-    # (text_content, evaluate, query_selector_all) hits the same CDP channel
-    # and raises Playwright::Error with the same "Element is not attached to
-    # the DOM" / "Execution context was destroyed" / etc. messages that the
-    # rescue below already converts to StaleReferenceError. Skipping the
-    # explicit `enabled?` check keeps staleness detection (via the rescue)
-    # but cuts one round-trip per read.
-    module CapybaraPlaywrightNodeSkipStaleEnabledCheckPatch
-      private def assert_element_not_stale(&block)
-        block.call
-      rescue ::Playwright::Error => err
-        case err.message
-        when /Element is not attached to the DOM/,
-             /Execution context was destroyed, most likely because of a navigation/,
-             /Cannot find context with specified id/,
-             /Unable to adopt element handle from a different document/,
-             /error in channel "content::page": exception while running method "adoptNode"/,
-             /(: Shadow DOM element - no XPath :)/
-          raise Capybara::Playwright::Node::StaleReferenceError.new(err)
-        else
-          raise
+        video_path = @browser&.video_path
+
+        soft_reset_succeeded = false
+        if @browser && RSpec.current_example&.metadata&.[](:soft_reset)
+          begin
+            @browser.soft_reset_browser_state
+            soft_reset_succeeded = true
+          rescue StandardError
+            # Fall through to the upstream close-everything reset path.
+          end
+        end
+
+        unless soft_reset_succeeded
+          @browser&.clear_browser_contexts
+          @browser = nil
+        end
+
+        callback_on_save_screenrecord(video_path) if video_path
+      end
+    end
+
+    module CapybaraPlaywrightBrowserSoftResetPatch
+      class SoftResetFallback < StandardError
+      end
+
+      def soft_reset_browser_state
+        # Trace mode needs the full context lifecycle to flush the zip.
+        raise SoftResetFallback if @callback_on_save_trace
+
+        primary = @playwright_page
+        raise SoftResetFallback if primary.nil? || primary.closed?
+
+        contexts = @playwright_browser.contexts
+        raise SoftResetFallback if contexts.empty?
+
+        primary_ctx = contexts.find { |ctx| ctx.pages.any? { |pg| pg.guid == primary.guid } }
+        raise SoftResetFallback if primary_ctx.nil?
+
+        # Wipe per-origin storage on the surviving primary BrowserContext.
+        origins = []
+        primary_ctx.pages.each do |pg|
+          page_url =
+            begin
+              pg.url
+            rescue ::Playwright::Error
+              nil
+            end
+          next if page_url.nil? || page_url.empty?
+          next if page_url == "about:blank" || page_url.start_with?("chrome:", "data:")
+
+          begin
+            uri = URI.parse(page_url)
+            next if uri.host.nil? || uri.scheme.nil?
+            port_segment = uri.port && uri.port != uri.default_port ? ":#{uri.port}" : ""
+            origins << "#{uri.scheme}://#{uri.host}#{port_segment}"
+          rescue URI::InvalidURIError
+            # Skip pages with unparseable URLs.
+          end
+        end
+
+        begin
+          cdp = primary_ctx.new_cdp_session(primary)
+          origins.uniq.each do |origin|
+            cdp.send_message(
+              "Storage.clearDataForOrigin",
+              params: {
+                origin: origin,
+                storageTypes: "all",
+              },
+            )
+          end
+          cdp.detach
+        rescue ::Playwright::Error
+          # Page or context torn down mid-reset; the upstream fallback in
+          # Driver#reset! rebuilds from scratch on the next example.
+        end
+
+        # Close every auxiliary BrowserContext (e.g. from
+        # `open_new_window(:window)`).
+        contexts.each do |ctx|
+          next if ctx.equal?(primary_ctx)
+          begin
+            ctx.close
+          rescue ::Playwright::Error
+          end
+        end
+
+        # Close every auxiliary page in the primary context (keep primary).
+        primary_ctx.pages.each do |pg|
+          next if pg.guid == primary.guid
+          begin
+            pg.close
+          rescue ::Playwright::Error
+          end
+        end
+
+        # Reset context-level overrides that don't tie to one origin.
+        begin
+          primary_ctx.clear_permissions
+        rescue ::Playwright::Error
+        end
+
+        begin
+          primary_ctx.clear_cookies
+        rescue ::Playwright::Error
         end
       end
     end
-    Capybara::Playwright::Node.prepend(CapybaraPlaywrightNodeSkipStaleEnabledCheckPatch)
+
+    Capybara::Playwright::Driver.prepend(CapybaraPlaywrightDriverSoftResetPatch)
+    Capybara::Playwright::Browser.prepend(CapybaraPlaywrightBrowserSoftResetPatch)
 
     module PlaywrightErrorPatch
       def message
