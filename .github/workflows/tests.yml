@@ -92,12 +92,7 @@ jobs:
       - name: Set PARALLEL_TEST_PROCESSORS for system tests
         if: matrix.build_type == 'system'
         run: |
-          # Verification experiment: bump to 10 on 16-core runners only.
-          if [ "${{ matrix.target }}" = "core" ] || [ "${{ matrix.target }}" = "core-plugins" ] || [ "${{ matrix.target }}" = "official-plugins" ]; then
-            echo "PARALLEL_TEST_PROCESSORS=10" >> $GITHUB_ENV
-          else
-            echo "PARALLEL_TEST_PROCESSORS=$(($(nproc) / 2))" >> $GITHUB_ENV
-          fi
+          echo "PARALLEL_TEST_PROCESSORS=$(($(nproc) / 2))" >> $GITHUB_ENV
 
       - name: Set QUNIT_PARALLEL for QUnit tests
         if: matrix.build_type == 'frontend'
